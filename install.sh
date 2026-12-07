@@ -88,31 +88,39 @@ verify_checksum() {
   log "SHA256 checksum verified."
 }
 
+TMP_DIR=""
+
+cleanup() {
+  if [ -n "${TMP_DIR:-}" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+
 main() {
   need_cmd curl
   need_cmd tar
 
-  local target tag archive_name base_url tmp_dir
+  local target tag archive_name base_url
   target="$(detect_target)"
   tag="$(resolve_version)"
   archive_name="${BIN_NAME}-${tag}-${target}.tar.gz"
   base_url="https://github.com/${REPO}/releases/download/${tag}"
 
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "$tmp_dir"' EXIT
+  TMP_DIR="$(mktemp -d)"
+  trap cleanup EXIT
 
   log "Downloading ${archive_name} (${tag})..."
-  curl -fsSL "${base_url}/${archive_name}" -o "${tmp_dir}/${archive_name}"
+  curl -fsSL "${base_url}/${archive_name}" -o "${TMP_DIR}/${archive_name}"
 
-  if curl -fsSL "${base_url}/SHA256SUMS" -o "${tmp_dir}/SHA256SUMS" 2>/dev/null; then
-    verify_checksum "${tmp_dir}/${archive_name}" "${tmp_dir}/SHA256SUMS" "$archive_name"
+  if curl -fsSL "${base_url}/SHA256SUMS" -o "${TMP_DIR}/SHA256SUMS" 2>/dev/null; then
+    verify_checksum "${TMP_DIR}/${archive_name}" "${TMP_DIR}/SHA256SUMS" "$archive_name"
   fi
 
-  tar -xzf "${tmp_dir}/${archive_name}" -C "$tmp_dir"
-  [ -f "${tmp_dir}/${BIN_NAME}" ] || err "Binary '${BIN_NAME}' not found inside archive."
+  tar -xzf "${TMP_DIR}/${archive_name}" -C "$TMP_DIR"
+  [ -f "${TMP_DIR}/${BIN_NAME}" ] || err "Binary '${BIN_NAME}' not found inside archive."
 
   mkdir -p "$INSTALL_DIR"
-  install -m 755 "${tmp_dir}/${BIN_NAME}" "${INSTALL_DIR}/${BIN_NAME}"
+  install -m 755 "${TMP_DIR}/${BIN_NAME}" "${INSTALL_DIR}/${BIN_NAME}"
 
   log "Installed ${BIN_NAME} ${tag} to ${INSTALL_DIR}/${BIN_NAME}"
 
